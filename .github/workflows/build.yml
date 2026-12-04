@@ -3,6 +3,12 @@ name: Build apps
 # Manual-only: trigger from the Actions tab (Run workflow).
 on:
   workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Release notes (optional, Markdown). Leave empty for none."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -179,5 +185,6 @@ jobs:
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: SelfishNetwork ${{ steps.version.outputs.version }}
+          body: ${{ inputs.release_notes }}
           files: release/*
           fail_on_unmatched_files: true
