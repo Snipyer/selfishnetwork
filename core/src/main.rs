@@ -8,6 +8,8 @@ mod protocol;
 mod state;
 mod ws;
 
+mod bench;
+
 use anyhow::Result;
 use clap::Parser;
 use net::NetCtx;
@@ -21,6 +23,21 @@ use tracing::{info, warn};
 #[derive(Parser, Debug)]
 #[command(name = "selfishnet-core", version)]
 struct Args {
+    #[command(subcommand)]
+    command: Option<Command>,
+
+    #[clap(flatten)]
+    daemon: DaemonArgs,
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum Command {
+    /// Benchmark ARP-sweep discovery configurations against each other.
+    Bench(bench::BenchArgs),
+}
+
+#[derive(clap::Args, Debug)]
+struct DaemonArgs {
     /// Network interface to use (default: the one with the default route).
     #[arg(short, long)]
     interface: Option<String>,
@@ -85,6 +102,11 @@ async fn main() -> Result<()> {
 
     let args = Args::parse();
 
+    if let Some(Command::Bench(b)) = args.command {
+        return bench::run(b);
+    }
+
+    let args = args.daemon;
     let ctx = NetCtx::resolve(args.interface.as_deref())?;
     info!(
         "interface {} ({}) | self {} ({}) | netmask {} | gateway {} | {} candidate hosts",
