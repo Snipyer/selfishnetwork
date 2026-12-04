@@ -116,6 +116,10 @@ async fn main() -> Result<()> {
     let app = Arc::new(App::new(ctx, gateway_mac));
     app.engine.start();
 
+    // Keep the kernel neighbor table warm so manual scans are near-instant and
+    // devices that join between scans surface on their own.
+    ws::spawn_warm_cache(app.clone());
+
     // Restore ARP caches + forwarding controls before exiting on any orderly
     // stop signal. The desktop shell stops us with SIGINT on app close, and the
     // kernel sends us SIGINT via PR_SET_PDEATHSIG if the shell dies unexpectedly;

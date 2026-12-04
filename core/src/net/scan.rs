@@ -13,6 +13,10 @@
 //!      254 at once);
 //!   4. harvest the neighbor table again at the end, since the kernel also sees
 //!      the replies and may have learned hosts we missed.
+//!
+//! The individual optimizations are gated by [`SweepOpts`] so they can be A/B
+//! benchmarked (see the `bench` subcommand). [`SweepOpts::baseline`] reproduces
+//! the original send-then-listen behavior.
 
 use super::NetCtx;
 use crate::platform::neighbor_table;
@@ -26,16 +30,70 @@ use pnet::util::MacAddr;
 use std::collections::HashSet;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// How many ARP rounds to send during a sweep.
+/// How many ARP rounds to send during a normal sweep.
 const SWEEP_ROUNDS: u32 = 3;
+/// How many (smaller, time-spread) rounds when `spread_rounds` is on (fix 4).
+const SWEEP_ROUNDS_SPREAD: u32 = 6;
 /// Brief pause after every this-many sends, to avoid overrunning the TX buffer.
 const PACE_EVERY: usize = 32;
+/// How often to re-harvest the neighbor table during the window (fix 2).
+const HARVEST_EVERY: Duration = Duration::from_millis(600);
+/// Adaptive stop: quit once no new device has appeared for this long (fix 3)…
+const ADAPTIVE_QUIET: Duration = Duration::from_millis(700);
+/// …but never before this much of the window has elapsed (fix 3).
+const ADAPTIVE_MIN: Duration = Duration::from_millis(900);
 
 const ETH_HDR: usize = 14;
 const ARP_LEN: usize = 28;
+
+/// Which discovery optimizations are active for a sweep. All-false reproduces
+/// the original serialized send-then-listen behavior ([`SweepOpts::baseline`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SweepOpts {
+    /// Fix 1: drain replies on a dedicated thread the whole time, instead of
+    /// send-all-then-listen per round (never drop replies mid-burst).
+    pub continuous_rx: bool,
+    /// Fix 2: re-harvest the kernel neighbor table periodically during the
+    /// window (catching kernel ARP resolutions as they settle), and drop the
+    /// end-of-scan re-prod + fixed 600ms sleep.
+    pub incremental_harvest: bool,
+    /// Fix 3: stop early once discovery goes quiet (hard-capped by `window`).
+    pub adaptive_window: bool,
+    /// Fix 4: send more, smaller rounds spread across the window (better odds
+    /// of hitting a power-save device while it is awake).
+    pub spread_rounds: bool,
+}
+
+impl SweepOpts {
+    /// Original behavior: no optimizations. Used by the benchmark harness.
+    #[allow(dead_code)]
+    pub fn baseline() -> Self {
+        Self::default()
+    }
+
+    /// Every optimization on.
+    pub fn all() -> Self {
+        Self {
+            continuous_rx: true,
+            incremental_harvest: true,
+            adaptive_window: true,
+            spread_rounds: true,
+        }
+    }
+
+    fn rounds(&self) -> u32 {
+        if self.spread_rounds {
+            SWEEP_ROUNDS_SPREAD
+        } else {
+            SWEEP_ROUNDS
+        }
+    }
+}
 
 /// Build an Ethernet-framed ARP packet (42 bytes).
 pub fn build_arp(
@@ -88,7 +146,7 @@ fn is_timeout(e: &io::Error) -> bool {
 /// that ignore our single broadcast still get learned and show up in the
 /// neighbor-table harvest. Nothing needs to be listening on the far side; send
 /// errors (no route, unreachable) are expected and ignored.
-fn prod_kernel_arp(hosts: &[Ipv4Addr]) {
+pub fn prod_kernel_arp(hosts: &[Ipv4Addr]) {
     let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
         return;
     };
@@ -125,109 +183,237 @@ fn prod_kernel_arp(hosts: &[Ipv4Addr]) {
     }
 }
 
-/// Sweep the whole subnet. Calls `on_found` once per discovered host.
+/// Send one round of broadcast ARP requests for every host, paced.
+fn send_round(
+    tx: &mut Box<dyn datalink::DataLinkSender>,
+    ctx: &NetCtx,
+    hosts: &[Ipv4Addr],
+) -> Result<()> {
+    for (i, host) in hosts.iter().enumerate() {
+        let pkt = build_arp(
+            ArpOperations::Request,
+            ctx.our_mac,
+            ctx.our_ip,
+            MacAddr::broadcast(),
+            MacAddr::zero(),
+            *host,
+        );
+        if let Some(Err(e)) = tx.send_to(&pkt, None) {
+            return Err(anyhow!("failed to send ARP request: {e}"));
+        }
+        if i % PACE_EVERY == PACE_EVERY - 1 {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+    Ok(())
+}
+
+/// Sweep the whole subnet, calling `on_found` once per newly-discovered host.
+/// `opts` selects which optimizations are active.
 ///
-/// `window` is the total listening budget, split across [`SWEEP_ROUNDS`].
+/// `window` is the total active listening budget. With `adaptive_window` the
+/// sweep may finish sooner; otherwise it uses the whole budget.
 pub fn arp_sweep<F: FnMut(Ipv4Addr, MacAddr)>(
     ctx: &NetCtx,
     window: Duration,
+    opts: SweepOpts,
     mut on_found: F,
 ) -> Result<()> {
-    let (mut tx, mut rx) = channel(ctx, Duration::from_millis(100))?;
     let mut seen: HashSet<Ipv4Addr> = HashSet::new();
+
+    // A new host from any source (RX reply or neighbor harvest). Dedups through
+    // the single `seen` set so dedup has one owner regardless of thread.
+    macro_rules! accept {
+        ($ip:expr, $mac:expr) => {{
+            let ip = $ip;
+            if ip != ctx.our_ip && ctx.is_lan_host(ip) && seen.insert(ip) {
+                on_found(ip, $mac);
+                true
+            } else {
+                false
+            }
+        }};
+    }
 
     // 1. Anything the kernel already knows (skips our own address).
     let seed = neighbor_table(&ctx.iface.name);
     let seed_raw = seed.len();
     let mut seeded = 0usize;
     for (ip, mac) in seed {
-        if ip != ctx.our_ip && ctx.is_lan_host(ip) && seen.insert(ip) {
-            on_found(ip, mac);
+        if accept!(ip, mac) {
             seeded += 1;
         }
     }
 
     // 2. Nudge the kernel to ARP every host (its retrying resolver catches
-    //    power-save devices our one-shot broadcast misses). This runs in the
-    //    background while our own rounds below play out, settling by the harvest.
+    //    power-save devices our one-shot broadcast misses). Fired early so the
+    //    retries (which span ~1-3s) settle before we harvest.
     let hosts = ctx.subnet_hosts();
     prod_kernel_arp(&hosts);
 
-    // 3. Several paced rounds, listening between each.
     let mut replies = 0usize;
-    let per_round = window / SWEEP_ROUNDS.max(1);
-    for _ in 0..SWEEP_ROUNDS {
-        for (i, host) in hosts.iter().enumerate() {
-            let pkt = build_arp(
-                ArpOperations::Request,
-                ctx.our_mac,
-                ctx.our_ip,
-                MacAddr::broadcast(),
-                MacAddr::zero(),
-                *host,
-            );
-            if let Some(Err(e)) = tx.send_to(&pkt, None) {
-                return Err(anyhow!("failed to send ARP request: {e}"));
-            }
-            if i % PACE_EVERY == PACE_EVERY - 1 {
-                thread::sleep(Duration::from_millis(1));
-            }
-        }
+    let mut harvested = 0usize;
+    let rounds = opts.rounds();
+    let per_round = window / rounds.max(1);
+    let start = Instant::now();
+    let mut last_new = Instant::now();
+    let mut next_harvest = Instant::now() + HARVEST_EVERY;
 
-        let deadline = Instant::now() + per_round;
-        while Instant::now() < deadline {
-            match rx.next() {
-                Ok(frame) => {
-                    if let Some((ip, mac)) = parse_arp_reply(frame, ctx.our_ip) {
-                        if ctx.is_lan_host(ip) && seen.insert(ip) {
-                            on_found(ip, mac);
-                            replies += 1;
+    // Mid-window neighbor harvest (fix 2): pull in kernel ARP resolutions as
+    // they land, rather than only at the very end.
+    macro_rules! harvest_now {
+        () => {{
+            for (ip, mac) in neighbor_table(&ctx.iface.name) {
+                if accept!(ip, mac) {
+                    harvested += 1;
+                    last_new = Instant::now();
+                }
+            }
+        }};
+    }
+
+    if opts.continuous_rx {
+        // Fix 1: a dedicated receiver drains replies for the whole window while
+        // the main thread sends rounds and harvests. The RX thread opens its own
+        // datalink channel (a second AF_PACKET socket on the same iface sees the
+        // same inbound frames) so nothing has to move across the thread boundary.
+        let stop = AtomicBool::new(false);
+        let (found_tx, found_rx) = mpsc::channel::<(Ipv4Addr, MacAddr)>();
+        let our_ip = ctx.our_ip;
+
+        thread::scope(|scope| -> Result<()> {
+            scope.spawn(|| {
+                let Ok((_tx, mut rx)) = channel(ctx, Duration::from_millis(100)) else {
+                    return;
+                };
+                while !stop.load(Ordering::Relaxed) {
+                    match rx.next() {
+                        Ok(frame) => {
+                            if let Some((ip, mac)) = parse_arp_reply(frame, our_ip) {
+                                let _ = found_tx.send((ip, mac));
+                            }
                         }
+                        Err(ref e) if is_timeout(e) => continue,
+                        Err(_) => break,
                     }
                 }
-                Err(ref e) if is_timeout(e) => continue,
-                Err(e) => return Err(anyhow!("recv error during scan: {e}")),
+            });
+
+            // Main thread: our own TX channel for the rounds.
+            let (mut tx, _rx) = channel(ctx, Duration::from_millis(100))?;
+            let mut round = 0u32;
+            'outer: loop {
+                if round < rounds {
+                    send_round(&mut tx, ctx, &hosts)?;
+                    round += 1;
+                }
+                // Listen/harvest until this round's slice elapses.
+                let slice_end = start + per_round * round.min(rounds).max(1);
+                loop {
+                    // Drain anything the RX thread has parsed.
+                    while let Ok((ip, mac)) = found_rx.try_recv() {
+                        if accept!(ip, mac) {
+                            replies += 1;
+                            last_new = Instant::now();
+                        }
+                    }
+                    let now = Instant::now();
+                    if opts.incremental_harvest && now >= next_harvest {
+                        harvest_now!();
+                        next_harvest = now + HARVEST_EVERY;
+                    }
+                    if opts.adaptive_window
+                        && now.duration_since(start) >= ADAPTIVE_MIN
+                        && now.duration_since(last_new) >= ADAPTIVE_QUIET
+                    {
+                        break 'outer;
+                    }
+                    if now >= slice_end {
+                        break;
+                    }
+                    if now.duration_since(start) >= window {
+                        break 'outer;
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
+                if round >= rounds && Instant::now().duration_since(start) >= window {
+                    break;
+                }
+            }
+            stop.store(true, Ordering::Relaxed);
+            Ok(())
+        })?;
+    } else {
+        // Original path: send a whole round, then block-listen for the slice.
+        let (mut tx, mut rx) = channel(ctx, Duration::from_millis(100))?;
+        'rounds: for round in 0..rounds {
+            send_round(&mut tx, ctx, &hosts)?;
+            let deadline = start + per_round * (round + 1);
+            while Instant::now() < deadline {
+                match rx.next() {
+                    Ok(frame) => {
+                        if let Some((ip, mac)) = parse_arp_reply(frame, ctx.our_ip) {
+                            if accept!(ip, mac) {
+                                replies += 1;
+                                last_new = Instant::now();
+                            }
+                        }
+                    }
+                    Err(ref e) if is_timeout(e) => {}
+                    Err(e) => return Err(anyhow!("recv error during scan: {e}")),
+                }
+                let now = Instant::now();
+                if opts.incremental_harvest && now >= next_harvest {
+                    harvest_now!();
+                    next_harvest = now + HARVEST_EVERY;
+                }
+                if opts.adaptive_window
+                    && now.duration_since(start) >= ADAPTIVE_MIN
+                    && now.duration_since(last_new) >= ADAPTIVE_QUIET
+                {
+                    break 'rounds;
+                }
             }
         }
     }
 
-    // 4. Resolve stragglers. On Windows, raw ARP injection over Wi-Fi yields
-    //    nothing, so resolve each host through the OS via SendARP. On Linux the
-    //    raw sweep works, so just re-prod the kernel and let it settle.
+    // Stragglers. On Windows, raw ARP injection over Wi-Fi yields nothing, so
+    // resolve each host through the OS via SendARP. On Linux the raw sweep
+    // works; the baseline re-prods the kernel and waits for it to settle, but
+    // with incremental harvesting that fixed sleep is pure latency, so skip it.
     #[allow(unused_mut)]
     let mut resolved = 0usize;
     #[cfg(windows)]
     for (ip, mac) in crate::platform::active_resolve(&hosts) {
-        if ip != ctx.our_ip && ctx.is_lan_host(ip) && seen.insert(ip) {
-            on_found(ip, mac);
+        if accept!(ip, mac) {
             resolved += 1;
         }
     }
     #[cfg(not(windows))]
-    {
+    if !opts.incremental_harvest {
         prod_kernel_arp(&hosts);
         thread::sleep(Duration::from_millis(600));
     }
 
-    // 5. Final harvest: the kernel may have learned hosts from the replies above
-    //    and from the UDP-prodded resolutions.
+    // Final harvest: the kernel may have learned hosts from the replies above
+    // and from the UDP-prodded resolutions.
     let harvest = neighbor_table(&ctx.iface.name);
     let harvest_raw = harvest.len();
-    let mut harvested = 0usize;
     for (ip, mac) in harvest {
-        if ip != ctx.our_ip && ctx.is_lan_host(ip) && seen.insert(ip) {
-            on_found(ip, mac);
+        if accept!(ip, mac) {
             harvested += 1;
         }
     }
 
     info!(
-        "scan done: {} candidate hosts swept | neighbor cache raw {}→{} seeded, {}→{} harvested | {} arp replies | {} os-resolved | {} devices total",
+        "scan done in {:?} [{:?}]: {} hosts swept | neighbor cache raw {}→{} seeded, {} harvested (end-raw {}) | {} arp replies | {} os-resolved | {} devices total",
+        start.elapsed(),
+        opts,
         hosts.len(),
         seed_raw,
         seeded,
-        harvest_raw,
         harvested,
+        harvest_raw,
         replies,
         resolved,
         seen.len(),
