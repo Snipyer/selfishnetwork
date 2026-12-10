@@ -1050,3 +1050,24 @@ button:disabled {
 		transition: none;
 	}
 }
+
+/* Buttons disabled with aria-disabled (so they can still show a tooltip) look
+   and behave like :disabled ones: dimmed, no hover fill, no press. */
+.sn .sn-btn[aria-disabled='true'] {
+	opacity: 0.4;
+	cursor: default;
+}
+.sn .sn-btn[aria-disabled='true']:hover {
+	background: var(--btn, transparent);
+	border-color: var(--btn-line, var(--line-strong));
+}
+.sn .sn-btn[aria-disabled='true']:active {
+	translate: none;
+}
+
+/* A MAC with no name above it (the gateway) sits level with the row. */
+.sn-addr[data-only] {
+	margin-top: 0;
+	font-size: 12px;
+	color: var(--ink-2);
+}
