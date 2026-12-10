@@ -1,158 +1,153 @@
-import { RadarIcon, TriangleAlertIcon, OctagonAlertIcon, SunIcon, MoonIcon, MinusIcon, SquareIcon, XIcon, ArrowUpCircleIcon } from 'lucide-react'
+import {
+	ArrowUpCircleIcon,
+	MinusIcon,
+	MoonIcon,
+	OctagonAlertIcon,
+	RadarIcon,
+	SquareIcon,
+	SunIcon,
+	TriangleAlertIcon,
+	XIcon,
+} from 'lucide-react'
 import { useCore } from './lib/useCore'
 import { useTheme } from './lib/useTheme'
 import { useUpdateCheck } from './lib/useUpdateCheck'
 import { shell, CORE_URL } from './lib/shell'
-import { cn } from './lib/utils'
 import { DeviceTable } from './components/DeviceTable'
-import { Button, buttonVariants } from './components/ui/button'
-import { Alert, AlertDescription, AlertTitle } from './components/ui/alert'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './components/ui/tooltip'
 import { Toaster } from './components/ui/sonner'
 import { SupportBanner } from './components/SupportBanner'
+import { GithubMark } from './components/GithubMark'
 import { GITHUB_URL, KOFI_URL } from './lib/links'
 import appIcon from './assets/app-icon.png'
-import { GithubMark } from './components/GithubMark'
 import kofiIcon from './assets/kofi.webp'
 
 export default function App() {
 	const { state, send } = useCore()
 	const { theme, toggleTheme } = useTheme()
 	const { latestVersion, releaseUrl } = useUpdateCheck()
-	const hostCount = state.devices.filter((d) => d.ip !== state.self?.ip && d.ip !== state.gateway?.ip).length
+	const hosts = state.devices.filter((d) => d.ip !== state.self?.ip && d.ip !== state.gateway?.ip)
 
 	return (
 		<TooltipProvider>
-			<div className="flex h-screen flex-col bg-background text-foreground">
-				<header className="border-b border-border">
-					<div className="relative flex h-9 items-center px-2" data-tauri-drag-region>
-						<div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2" data-tauri-drag-region>
-							<img src={appIcon} alt="SelfishNetwork" className="size-4" />
-							<span className="text-xs font-medium tracking-tight">SelfishNetwork</span>
-						</div>
-						<div className="relative flex items-center gap-1">
-							<Tooltip>
-								<TooltipTrigger
-									aria-label="Star us on GitHub"
-									className={buttonVariants({ variant: 'outline', size: 'xs', className: 'rounded-md font-semibold' })}
-									onClick={() => shell.openExternal(GITHUB_URL)}
-								>
-									<GithubMark data-icon="inline-start" className="size-3.5" />
-									Star
-								</TooltipTrigger>
-								<TooltipContent side="bottom">Star us on GitHub</TooltipContent>
-							</Tooltip>
-							<Tooltip>
-								<TooltipTrigger
-									aria-label="Support the dev"
-									className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-									onClick={() => shell.openExternal(KOFI_URL)}
-								>
-									<img src={kofiIcon} alt="" className="kofi-icon size-4 object-contain" />
-								</TooltipTrigger>
-								<TooltipContent side="bottom">Support the dev</TooltipContent>
-							</Tooltip>
-						</div>
-						{/* spacer keeps the button + window controls pushed to the right */}
-						<div className="flex-1" data-tauri-drag-region />
+			<div className="sn">
+				<header className="sn-titlebar" data-tauri-drag-region>
+					<div className="sn-tb-side">
+						<Tooltip>
+							<TooltipTrigger aria-label="Star us on GitHub" className="sn-tb-star" onClick={() => shell.openExternal(GITHUB_URL)}>
+								<GithubMark />
+								<span>Star</span>
+							</TooltipTrigger>
+							<TooltipContent side="bottom">Star us on GitHub</TooltipContent>
+						</Tooltip>
+						<Tooltip>
+							<TooltipTrigger aria-label="Support the dev" className="sn-tb-icon" onClick={() => shell.openExternal(KOFI_URL)}>
+								<img src={kofiIcon} alt="" className="sn-kofi" />
+							</TooltipTrigger>
+							<TooltipContent side="bottom">Support the dev</TooltipContent>
+						</Tooltip>
+					</div>
+					<div className="sn-tb-title" data-tauri-drag-region>
+						<img src={appIcon} alt="" />
+						<span>SelfishNetwork</span>
+					</div>
+					<div className="sn-tb-side sn-tb-end">
 						{latestVersion && (
 							<button
 								type="button"
+								className="sn-update"
+								title={`Version ${latestVersion} is available. Open the release page`}
 								onClick={() => shell.openExternal(releaseUrl)}
-								title={`Version ${latestVersion} is available — open the release page`}
-								className="mr-1 flex items-center gap-1 rounded-sm text-xs font-medium text-green-500 transition-colors hover:text-green-400"
 							>
-								<ArrowUpCircleIcon className="size-3.5" />
-								New update available!
+								<ArrowUpCircleIcon />
+								<span>Update to {latestVersion.replace(/^v/i, '')}</span>
 							</button>
 						)}
-						<div className="flex items-center gap-1">
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label="Minimize"
-								onClick={() => shell.minimize()}
-							>
+						<div className="sn-winctl">
+							<button type="button" aria-label="Minimize" onClick={() => shell.minimize()}>
 								<MinusIcon />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label="Maximize"
-								onClick={() => shell.maximize()}
-							>
+							</button>
+							<button type="button" aria-label="Maximize" onClick={() => shell.maximize()}>
 								<SquareIcon />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label="Close"
-								onClick={() => shell.close()}
-							>
+							</button>
+							<button type="button" aria-label="Close" className="sn-close" onClick={() => shell.close()}>
 								<XIcon />
-							</Button>
+							</button>
 						</div>
 					</div>
-					<div className="flex items-center justify-between gap-6 px-6 py-3.5">
-						<div className="flex items-center gap-3">
-							<Button disabled={!state.connected || state.scanning} onClick={() => send({ cmd: 'scan' })}>
-								<RadarIcon data-icon="inline-start" />
-								{state.scanning ? 'Scanning…' : 'Scan'}
-							</Button>
-							<span className={cn('size-1.5 rounded-full', state.connected ? 'bg-primary' : 'bg-destructive')} />
-							<span className="text-xs text-muted-foreground">{state.connected ? 'Core connected' : 'Core offline'}</span>
-						</div>
-						<Button
-							variant="outline"
-							size="icon"
+				</header>
+
+				<div className="sn-toolbar">
+					<button
+						type="button"
+						className="sn-btn sn-btn-primary"
+						disabled={!state.connected || state.scanning}
+						onClick={() => send({ cmd: 'scan' })}
+					>
+						<RadarIcon className={state.scanning ? 'sn-spin' : undefined} />
+						{state.scanning ? 'Scanning…' : 'Scan network'}
+					</button>
+					<div className="sn-status" data-ok={state.connected || undefined}>
+						<span className="sn-dot" />
+						{state.connected ? 'Connected' : 'Core offline'}
+					</div>
+					{state.iface && (
+						<dl className="sn-net">
+							<div>
+								<dt>Interface</dt>
+								<dd>{state.iface}</dd>
+							</div>
+							<div>
+								<dt>This machine</dt>
+								<dd>{state.self?.ip ?? '—'}</dd>
+							</div>
+							<div>
+								<dt>Gateway</dt>
+								<dd>{state.gateway?.ip ?? '—'}</dd>
+							</div>
+							<div>
+								<dt>Devices</dt>
+								<dd>{hosts.length}</dd>
+							</div>
+						</dl>
+					)}
+					<div className="sn-grow" />
+					<Tooltip>
+						<TooltipTrigger
+							className="sn-icon-btn"
 							aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
 							onClick={toggleTheme}
 						>
 							{theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-						</Button>
-					</div>
+						</TooltipTrigger>
+						<TooltipContent side="bottom">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</TooltipContent>
+					</Tooltip>
+				</div>
 
-					{state.iface && (
-						<div className="mono px-6 pb-2 text-xs text-muted-foreground">
-							{state.iface} · self {state.self?.ip ?? '—'} · gateway {state.gateway?.ip ?? '—'} ·{' '}
-							<span className="text-foreground">
-								{hostCount} host{hostCount === 1 ? '' : 's'}
-							</span>{' '}
-							discovered
-						</div>
-						)}
-				</header>
-
-				<main className="flex-1 overflow-auto p-6">
+				<main className="sn-main">
 					{!state.connected && (
-						<Alert className="mb-4">
-							<TriangleAlertIcon className="text-chart-4" />
-							<AlertTitle>Core daemon unreachable</AlertTitle>
-							<AlertDescription>
-								Can&rsquo;t reach the core daemon at{' '}
-								<code className="mono rounded-none bg-muted px-1 py-0.5">
-									{CORE_URL}
-								</code>
-								.{' '}
-								{import.meta.env.DEV && (
-									<>
-										Start it with{' '}
-										<code className="mono rounded-none bg-muted px-1 py-0.5">
-											./scripts/setcap-core.sh &amp;&amp; selfishnet-core
-										</code>
-										.{' '}
-									</>
-						)}
-								Retrying…
-							</AlertDescription>
-						</Alert>
-						)}
+						<div className="sn-alert" role="alert">
+							<TriangleAlertIcon aria-hidden />
+							<div>
+								<p className="sn-alert-title">Can&rsquo;t reach the core</p>
+								<p>
+									Nothing is answering at <code>{CORE_URL}</code>.{' '}
+									{import.meta.env.DEV && (
+										<>
+											Start it with <code>./scripts/setcap-core.sh &amp;&amp; selfishnet-core</code>.{' '}
+										</>
+									)}
+									Retrying…
+								</p>
+							</div>
+						</div>
+					)}
 					{state.lastError && (
-						<Alert variant="destructive" className="mb-4">
-							<OctagonAlertIcon />
-							<AlertDescription>{state.lastError}</AlertDescription>
-						</Alert>
-						)}
+						<div className="sn-alert" data-tone="error" role="alert">
+							<OctagonAlertIcon aria-hidden />
+							<p>{state.lastError}</p>
+						</div>
+					)}
 
 					<DeviceTable
 						devices={state.devices}
@@ -162,6 +157,7 @@ export default function App() {
 						gatewayIp={state.gateway?.ip}
 						send={send}
 					/>
+					{state.devices.length > 0 && <p className="sn-foot">Only control networks you own or are allowed to manage.</p>}
 				</main>
 				<SupportBanner />
 				<Toaster theme={theme} position="bottom-right" />

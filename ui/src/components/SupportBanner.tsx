@@ -33,7 +33,7 @@ export function SupportBanner() {
 		<div
 			role="dialog"
 			aria-labelledby="support-banner-title"
-			className="support-banner fixed inset-x-0 bottom-4 z-50 mx-auto w-[min(36rem,calc(100vw-2rem))] border border-border bg-card text-card-foreground shadow-lg"
+			className="support-banner fixed inset-x-0 bottom-4 z-50 mx-auto w-[min(36rem,calc(100vw-2rem))] rounded-lg border border-border bg-card text-card-foreground shadow-lg"
 		>
 			<div className="flex items-start gap-3 p-4">
 				<img src={c.icon} alt="" className={`mt-0.5 size-8 shrink-0 object-contain ${c.iconClass ?? ''}`} />

@@ -1,36 +1,37 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/roboto";
+@import "./app.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.527 0.154 150.069);
-  --primary-foreground: oklch(0.982 0.018 155.826);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
-  --chart-1: oklch(0.871 0.006 286.286);
-  --chart-2: oklch(0.552 0.016 285.938);
-  --chart-3: oklch(0.442 0.017 285.786);
-  --chart-4: oklch(0.37 0.013 285.805);
-  --chart-5: oklch(0.274 0.006 286.033);
-  --radius: 0.625rem;
+  /* Faceplate palette, shared by the shadcn primitives (tooltip, toast,
+     support banner) so they sit in the same world as the main screen. */
+  --background: #f3f2ee;
+  --foreground: #1f1e1c;
+  --card: #fbfaf8;
+  --card-foreground: #1f1e1c;
+  --popover: #fbfaf8;
+  --popover-foreground: #1f1e1c;
+  --primary: #e2570f;
+  --primary-foreground: #ffffff;
+  --secondary: #e6e4de;
+  --secondary-foreground: #1f1e1c;
+  --muted: #e6e4de;
+  --muted-foreground: #67655f;
+  --accent: #eae8e2;
+  --accent-foreground: #1f1e1c;
+  --destructive: #c2410c;
+  --border: #d9d6cf;
+  --input: #cdcac2;
+  --ring: #e2570f;
+  --chart-1: #3c3b38;
+  --chart-2: #67655f;
+  --chart-3: #9c9a93;
+  --chart-4: #b7791f;
+  --chart-5: #cdcac2;
+  --radius: 0.3125rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.141 0.005 285.823);
   --sidebar-primary: oklch(0.627 0.194 149.214);
@@ -39,36 +40,33 @@
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
   --sidebar-ring: oklch(0.705 0.015 286.067);
-  --ok: #3fb950;
-  --warn: #d29922;
-  --danger: #f85149;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .dark {
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.448 0.119 151.328);
-  --primary-foreground: oklch(0.982 0.018 155.826);
-  --secondary: oklch(0.274 0.006 286.033);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.552 0.016 285.938);
-  --chart-1: oklch(0.871 0.006 286.286);
-  --chart-2: oklch(0.552 0.016 285.938);
-  --chart-3: oklch(0.442 0.017 285.786);
-  --chart-4: oklch(0.37 0.013 285.805);
-  --chart-5: oklch(0.274 0.006 286.033);
+  --background: #1b1b1a;
+  --foreground: #ecebe6;
+  --card: #222220;
+  --card-foreground: #ecebe6;
+  --popover: #262624;
+  --popover-foreground: #ecebe6;
+  --primary: #f06a1f;
+  --primary-foreground: #ffffff;
+  --secondary: #262624;
+  --secondary-foreground: #ecebe6;
+  --muted: #262624;
+  --muted-foreground: #a3a19a;
+  --accent: #242422;
+  --accent-foreground: #ecebe6;
+  --destructive: #ff8a5c;
+  --border: #33332f;
+  --input: #3b3b38;
+  --ring: #f06a1f;
+  --chart-1: #cfcdc6;
+  --chart-2: #a3a19a;
+  --chart-3: #6f6d67;
+  --chart-4: #e0a84a;
+  --chart-5: #3b3b38;
   --sidebar: oklch(0.21 0.006 285.885);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.723 0.219 149.579);
@@ -80,8 +78,8 @@
 }
 
 @theme inline {
-  --font-sans: 'Inter Variable', sans-serif;
-  --font-heading: 'Roboto Variable', sans-serif;
+  --font-sans: 'Archivo', system-ui, sans-serif;
+  --font-heading: 'Archivo', system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -159,7 +157,8 @@ input[type="number"] {
 
 /* The Ko-fi cup has a near-black outline that disappears on the dark theme.
    invert() flips it to white; hue-rotate(180deg) brings the orange heart back. */
-.dark .kofi-icon {
+.dark .kofi-icon,
+.dark .sn-kofi {
   filter: invert(1) hue-rotate(180deg);
 }
 

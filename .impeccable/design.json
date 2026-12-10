@@ -1,0 +1,37 @@
+{
+  "northStar": "Faceplate: a LAN control panel with the calm of a 1960s German hi-fi front panel. One orange lamp; everything else is a quiet lowercase legend.",
+  "themes": {
+    "light": { "ground": "#f3f2ee", "band": "#e3e1db", "ink": "#1f1e1c", "accent": "#e2570f" },
+    "dark": { "ground": "#1b1b1a", "band": "#121211", "ink": "#ecebe6", "accent": "#f06a1f" },
+    "switch": "html.dark"
+  },
+  "elevation": {
+    "surface": "none",
+    "switchKnob": "0 1px 2px rgb(0 0 0 / 0.25)",
+    "popover": "shadow-md (tooltip), shadow-lg (toast, support banner)"
+  },
+  "motion": {
+    "controls": "background-color, border-color, color 120ms",
+    "switch": "translate 180ms cubic-bezier(0.22, 1, 0.36, 1)",
+    "scanIcon": "rotate 1.4s linear infinite while scanning",
+    "reducedMotion": "transitions drop to 1ms; scan spin stops"
+  },
+  "focus": "2px solid signal orange, 2px offset",
+  "rules": [
+    "One lamp: orange marks only what is live or the next action.",
+    "Cut is inverted ink, never red.",
+    "Lowercase legends on every app-owned label; user content and prose keep their case.",
+    "Flat surface: depth from hairline rules, never shadows.",
+    "Standard controls only; the world lends type, palette, density and the meter."
+  ],
+  "components": {
+    "button-primary": "<button class=\"sn-btn sn-btn-primary\">scan network</button>",
+    "button-secondary": "<button class=\"sn-btn\">cut</button>",
+    "chip-intercepted": "<span class=\"sn-chip\" data-tone=\"on\">intercepted</span>",
+    "chip-limited": "<span class=\"sn-chip\" data-tone=\"limited\">limited</span>",
+    "chip-cut": "<span class=\"sn-chip\" data-tone=\"cut\">cut off</span>",
+    "switch": "<button class=\"sn-switch\" role=\"switch\" aria-checked=\"true\"><span></span></button>",
+    "input-limit": "<label class=\"sn-limit\"><input class=\"sn-input\" value=\"4000\"></label>"
+  },
+  "source": "ui/src/app.css (tokens on .sn and .dark .sn); shared shadcn tokens in ui/src/styles.css"
+}
