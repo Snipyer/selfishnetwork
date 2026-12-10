@@ -150,7 +150,7 @@ Restrained: tinted neutrals plus one accent, with every colour doing a job.
 
 ### Named Rules
 - **One lamp.** Orange marks what is live or what you should press next. A second accent colour never joins it.
-- **Cut is inverted ink, not red.** A cut device gets an ink chip and an ink "restore" button (bone on dark). It reads as switched off, not as an error.
+- **Cut is the one red.** A cut-off device's whole row takes a faint red tint (`#d9372b` at 9% over the ground, `#ff5a4e` at 11% on dark; a little stronger on hover) so it stands out in the list. Its chip and restore button stay inverted ink (bone on dark): switched off, not an error. Red appears nowhere else.
 
 ## Typography
 
@@ -167,11 +167,11 @@ Archivo for all UI; Fragment Mono for IP and MAC addresses, rates and limit inpu
 
 ## Layout
 
-One window, three bands: a 38px chrome band (star and ko-fi left, name centred, update notice and window controls right), a toolbar (scan, connection lamp, interface / this machine / gateway / devices legends, then the theme toggle on the right), and the full-width device table with 24px side gutters. Table columns: switch 52px, device 128px (the IP, mono, sorts numerically), mac (flex: name with rename, MAC beneath in tertiary mono; sorts by name), down and up 96px each, traffic 160px, status 140px, controls 300px; the table holds a 1160px minimum and scrolls horizontally below that.
+One window, three bands: a 38px chrome band (GitHub and Ko-fi links left, name centred, update notice and window controls right), a toolbar (scan, connection lamp, interface / this machine / gateway / devices legends, then the theme toggle on the right), and the full-width device table with 24px side gutters. Table columns: switch 52px, device 128px (the IP, mono, sorts numerically), mac (flex: name with rename, MAC beneath in tertiary mono; sorts by name), down and up 96px each, traffic 160px, status 140px, controls 264px; the table holds a 1120px minimum and scrolls horizontally below that.
 
 ## Elevation & Depth
 
-Flat. Depth comes from hairline rules and the chrome band's slightly darker tone, never shadows. The only shadow on the main surface is the switch knob's 1px drop. Popovers (tooltips, toasts, support banner) keep a soft shadow.
+Flat. Depth comes from hairline rules and the chrome band's slightly darker tone, never shadows. The only shadow on the main surface is the switch knob's 1px drop. Floating layers (tooltips, toasts, the support nudge) keep a soft offset shadow.
 
 ## Shapes
 
@@ -180,13 +180,19 @@ Small, machined radii: 5px for buttons and window controls, 4px for chips and th
 ## Components
 
 ### Buttons
-Primary (scan network): signal orange fill, white text. Secondary (cut): transparent with a strong-rule border, hover tints to the hover neutral. Row buttons are 28px tall. The limit actions are 28px square icon buttons with a tooltip and aria-label: apply limit is a check on signal orange, shown only while the inputs differ from the saved limit; remove limit is a borderless ghost cross, shown when a limit is set.
+Primary (scan network): signal orange fill, white text. Secondary: transparent with a strong-rule border, hover tints to the hover neutral. Row buttons are 28px tall. Cut/restore and the limit actions are 28px square icon buttons. Cut off is a ban icon on the secondary style; restore is a counter-clockwise arrow on inverted ink. The limit actions with a tooltip and aria-label: apply limit is a check in an outlined orange square (orange wash, orange border and icon, filling solid orange on hover), shown only while the inputs differ from the saved limit; remove limit is a cross on the outlined secondary style, shown when a limit is set. All four row icon buttons share one footprint: 28px square, 1px border, 15px icon.
 
 ### Hover and press
-Rows tint on hover, so controls never reuse the row tint: secondary buttons and the theme toggle take a deeper fill (`#dedbd3` / `#31312e` dark) and a darker edge; primary buttons deepen to `#cf4e0a` (lighten to `#ff7a2e` on dark); the inverted restore button lifts toward its extreme (`#3d3c38` light, white on dark); the ghost remove-limit icon darkens to full ink; switches darken their track. Every button, switch and the theme toggle drops 1px while pressed.
+Rows tint on hover, so controls never reuse the row tint: secondary buttons and the theme toggle take a deeper fill (`#dedbd3` / `#31312e` dark) and a darker edge; primary buttons deepen to `#b8440a` (lighten to `#ff8a4a` on dark); the inverted restore button lifts toward its extreme (`#3d3c38` light, white on dark);  switches darken their track. Every button, switch and the theme toggle drops 1px while pressed.
 
 ### Tooltips
-Every icon-only or state control names its action in a tooltip that follows the theme: the intercept switches ("intercept" / "release", "intercept all" / "release all" in the header), rename, apply limit, remove limit, and the theme toggle ("light mode" / "dark mode").
+Every icon-only or state control names its action in a tooltip that follows the theme: the intercept switches ("intercept" / "release", "intercept all" / "release all" in the header), cut off / restore, rename, apply limit, remove limit, and the theme toggle ("light mode" / "dark mode").
+
+### Title-bar links
+GitHub and Ko-fi sit at the left of the chrome band as bare 26px icons. On hover or keyboard focus the button takes the chrome hover fill and its label slides out beside the icon ("star us on github", "support the dev", lowercase): the label column grows from 0 to its width over 260ms with an exponential ease-out and the text fades in just after. No tooltip. The visible label is hidden from assistive tech; each button's aria-label carries the name. Reduced motion shows the label without the slide.
+
+### Support nudge
+The GitHub-star and Ko-fi prompts share one floating strip, bottom-centre, up to 46rem wide: the title bar's chrome tone (`#e3e1db` / `#121211`), 1px border, 7px radius, and the one surface shadow in the app (it floats over the table). Left to right: a 34px icon tile on the ground colour (GitHub mark in ink; Ko-fi cup, inverted on dark), title and body, then the actions with the primary last: "no thanks" as plain text (underlines on hover), "remind me later" as a secondary button sitting on the ground colour (so its deeper hover fill reads against the strip), and the call to action in signal orange. It rises 10px and fades in over 280ms; reduced motion shows it still. Below 760px the actions wrap under the message.
 
 ### Chips
 Status chips, 22px, 4px radius, lowercase: intercepted (orange wash plus a 6px orange dot), limited (green wash), cut off (ink, with a ban icon), this machine / gateway (neutral). "Not intercepted" is plain tertiary text, no chip.

@@ -33,19 +33,18 @@ export default function App() {
 			<div className="sn">
 				<header className="sn-titlebar" data-tauri-drag-region>
 					<div className="sn-tb-side">
-						<Tooltip>
-							<TooltipTrigger aria-label="Star us on GitHub" className="sn-tb-star" onClick={() => shell.openExternal(GITHUB_URL)}>
-								<GithubMark />
-								<span>Star</span>
-							</TooltipTrigger>
-							<TooltipContent side="bottom">Star us on GitHub</TooltipContent>
-						</Tooltip>
-						<Tooltip>
-							<TooltipTrigger aria-label="Support the dev" className="sn-tb-icon" onClick={() => shell.openExternal(KOFI_URL)}>
-								<img src={kofiIcon} alt="" className="sn-kofi" />
-							</TooltipTrigger>
-							<TooltipContent side="bottom">Support the dev</TooltipContent>
-						</Tooltip>
+						<button type="button" className="sn-tb-link" aria-label="Star us on GitHub" onClick={() => shell.openExternal(GITHUB_URL)}>
+							<GithubMark aria-hidden />
+							<span className="sn-tb-label" aria-hidden>
+								<span>Star us on GitHub</span>
+							</span>
+						</button>
+						<button type="button" className="sn-tb-link" aria-label="Support the dev" onClick={() => shell.openExternal(KOFI_URL)}>
+							<img src={kofiIcon} alt="" className="sn-kofi" />
+							<span className="sn-tb-label" aria-hidden>
+								<span>Support the dev</span>
+							</span>
+						</button>
 					</div>
 					<div className="sn-tb-title" data-tauri-drag-region>
 						<img src={appIcon} alt="" />

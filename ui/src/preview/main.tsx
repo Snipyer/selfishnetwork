@@ -1,10 +1,28 @@
 // Dev-only preview: the real App in a plain browser. Stubs the Tauri window
 // API and stands a fake core in for the WebSocket, replaying synthetic devices.
-// Open /preview.html (?theme=light|dark, ?state=offline|empty).
+// Open /preview.html (?theme=light|dark, ?state=offline|empty, ?prompt=star|support).
 import type { Command, Device, Event } from '../lib/protocol'
 import { MOCK_DEVICES, MOCK_GATEWAY, MOCK_SELF, mockSample } from './mock'
 
-const mode = new URLSearchParams(location.search).get('state')
+const params = new URLSearchParams(location.search)
+const mode = params.get('state')
+
+// ?prompt=star|support shows that support banner straight away: mark it due
+// and skip the 20s launch delay.
+const prompt = params.get('prompt')
+if (prompt === 'star' || prompt === 'support') {
+	const now = Date.now()
+	localStorage.setItem(
+		'selfishnet-support-prompts',
+		JSON.stringify({
+			star: { status: prompt === 'star' ? 'pending' : 'done', dueAt: now - 1 },
+			support: { status: 'pending', dueAt: now - 1 },
+		}),
+	)
+	const realTimeout = window.setTimeout.bind(window)
+	;(window as any).setTimeout = (fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+		realTimeout(fn, ms === 20_000 ? 0 : ms, ...args)
+}
 
 ;(window as any).__TAURI_INTERNALS__ = {
 	metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
