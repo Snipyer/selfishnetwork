@@ -230,7 +230,8 @@ function DeviceRow({
 			<td>
 				<div className="sn-device">
 					<div className="sn-device-text">
-						{editing ? (
+						{/* The gateway is identified by its role chip; it has no name to show or edit. */}
+						{role === 'gateway' ? null : editing ? (
 							<input
 								className="sn-input sn-nick"
 								value={nick}
@@ -260,7 +261,9 @@ function DeviceRow({
 								)}
 							</div>
 						)}
-						<div className="sn-addr">{d.mac}</div>
+						<div className="sn-addr" data-only={role === 'gateway' || undefined}>
+							{d.mac}
+						</div>
 					</div>
 				</div>
 			</td>
@@ -306,13 +309,14 @@ function DeviceRow({
 								aria-label={d.cut ? 'Restore internet access' : 'Cut off internet access'}
 								className="sn-btn sn-cut"
 								data-on={d.cut || undefined}
-								disabled={!d.intercepted}
-								title={d.intercepted ? undefined : 'Intercept this device first'}
-								onClick={() => send({ cmd: 'cut', ip: d.ip, enabled: !d.cut })}
+								// aria-disabled rather than disabled: a disabled button gets no
+								// pointer events, so it could never open its tooltip.
+								aria-disabled={!d.intercepted || undefined}
+								onClick={() => d.intercepted && send({ cmd: 'cut', ip: d.ip, enabled: !d.cut })}
 							>
 								{d.cut ? <RotateCcwIcon /> : <BanIcon />}
 							</TooltipTrigger>
-							<TooltipContent>{d.cut ? 'Restore' : 'Cut off'}</TooltipContent>
+							<TooltipContent>{!d.intercepted ? 'Intercept this device first' : d.cut ? 'Restore' : 'Cut off'}</TooltipContent>
 						</Tooltip>
 						<label className="sn-limit">
 							<ArrowDownIcon aria-hidden />
