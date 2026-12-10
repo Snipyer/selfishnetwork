@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, PencilIcon, WifiOffIcon, XIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, PencilIcon, RotateCcwIcon, WifiOffIcon, XIcon } from 'lucide-react'
 import type { Command, Device } from '../lib/protocol'
 import type { Stats } from '../lib/useCore'
 import { fmtByteRate, fmtBytes } from '../lib/format'
@@ -301,16 +301,19 @@ function DeviceRow({
 			<td>
 				{host ? (
 					<div className="sn-ctl" data-disabled={!d.intercepted || undefined}>
-						<button
-							type="button"
-							className="sn-btn sn-cut"
-							data-on={d.cut || undefined}
-							disabled={!d.intercepted}
-							title={d.intercepted ? undefined : 'Intercept this device first'}
-							onClick={() => send({ cmd: 'cut', ip: d.ip, enabled: !d.cut })}
-						>
-							{d.cut ? 'Restore' : 'Cut'}
-						</button>
+						<Tooltip>
+							<TooltipTrigger
+								aria-label={d.cut ? 'Restore internet access' : 'Cut off internet access'}
+								className="sn-btn sn-cut"
+								data-on={d.cut || undefined}
+								disabled={!d.intercepted}
+								title={d.intercepted ? undefined : 'Intercept this device first'}
+								onClick={() => send({ cmd: 'cut', ip: d.ip, enabled: !d.cut })}
+							>
+								{d.cut ? <RotateCcwIcon /> : <BanIcon />}
+							</TooltipTrigger>
+							<TooltipContent>{d.cut ? 'Restore' : 'Cut off'}</TooltipContent>
+						</Tooltip>
 						<label className="sn-limit">
 							<ArrowDownIcon aria-hidden />
 							<input
@@ -342,7 +345,7 @@ function DeviceRow({
 							<Tooltip>
 								<TooltipTrigger
 									aria-label="Apply limit"
-									className="sn-btn sn-btn-primary sn-apply"
+									className="sn-btn sn-apply sn-apply-go"
 									disabled={!d.intercepted}
 									onClick={apply}
 								>
@@ -354,7 +357,7 @@ function DeviceRow({
 							<Tooltip>
 								<TooltipTrigger
 									aria-label="Remove limit"
-									className="sn-btn sn-ghost sn-apply"
+									className="sn-btn sn-apply"
 									disabled={!d.intercepted}
 									onClick={() => {
 										setDown('')

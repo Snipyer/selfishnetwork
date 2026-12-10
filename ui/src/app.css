@@ -53,7 +53,7 @@
 	--hover: #eae8e2;
 	--input: #fbfaf8;
 	--accent: #e2570f;
-	--accent-hover: #cf4e0a;
+	--accent-hover: #b8440a;
 	--accent-ink: #fff;
 	--on: #e2570f;
 	--ok: #4f8a3a;
@@ -83,7 +83,7 @@
 	--hover: #242422;
 	--input: #151514;
 	--accent: #f06a1f;
-	--accent-hover: #ff7a2e;
+	--accent-hover: #ff8a4a;
 	--on: #f06a1f;
 	--ok: #7fbf62;
 	--on-bg: #3a2316;
@@ -106,7 +106,7 @@
 .sn .sn-chip,
 .sn .sn-btn,
 .sn .sn-status,
-.sn .sn-tb-star,
+.sn .sn-tb-link,
 .sn .sn-update {
 	text-transform: lowercase;
 }
@@ -236,35 +236,11 @@ button:disabled {
 	width: 16px;
 	height: 16px;
 }
-.sn-tb-star {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: 24px;
-	padding: 0 9px 0 7px;
-	border-radius: var(--radius);
-	border: 1px solid var(--chrome-line, var(--line));
-	font-size: 12px;
-	font-weight: 500;
-}
-.sn-tb-star svg {
-	width: 14px;
-	height: 14px;
-}
-.sn-tb-icon {
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 24px;
-	border-radius: var(--radius);
-}
 .sn-kofi {
 	width: 17px;
 	height: 17px;
 	object-fit: contain;
 }
-.sn-tb-star:hover,
-.sn-tb-icon:hover,
 .sn-winctl button:hover {
 	background: var(--chrome-hover, var(--hover));
 }
@@ -435,7 +411,7 @@ button:disabled {
 }
 .sn-table {
 	width: 100%;
-	min-width: 1160px;
+	min-width: 1120px;
 	border-collapse: collapse;
 	table-layout: fixed;
 }
@@ -458,7 +434,7 @@ button:disabled {
 	width: 140px;
 }
 .c-ctl {
-	width: 300px;
+	width: 264px;
 }
 .sn-table th {
 	height: 40px;
@@ -677,8 +653,10 @@ button:disabled {
 	padding: 0 10px;
 	font-size: 12px;
 }
-.sn-cut {
-	width: 68px;
+.sn-ctl .sn-btn.sn-cut {
+	width: 28px;
+	padding: 0;
+	flex-shrink: 0;
 }
 .sn-cut[data-on] {
 	background: var(--cut);
@@ -714,10 +692,6 @@ button:disabled {
 }
 .sn-ctl .sn-btn.sn-apply {
 	padding: 0;
-}
-.sn-ghost {
-	border-color: transparent;
-	color: var(--ink-2);
 }
 .sn-none {
 	color: var(--ink-3);
@@ -854,10 +828,6 @@ button:disabled {
 	background: var(--cut-hover);
 	border-color: var(--cut-hover);
 }
-.sn .sn-ghost:hover:not(:disabled) {
-	border-color: transparent;
-	color: var(--ink);
-}
 .sn .sn-btn:active:not(:disabled),
 .sn .sn-icon-btn:active,
 .sn .sn-switch:active {
@@ -878,4 +848,205 @@ button:disabled {
 }
 .sn .sn-switch:hover span {
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+/* A cut-off device is the one row that should catch the eye: tint it red. */
+.sn {
+	--cut-row: color-mix(in srgb, #d9372b 9%, var(--bg));
+	--cut-row-hover: color-mix(in srgb, #d9372b 14%, var(--bg));
+}
+.dark .sn {
+	--cut-row: color-mix(in srgb, #ff5a4e 11%, var(--bg));
+	--cut-row-hover: color-mix(in srgb, #ff5a4e 16%, var(--bg));
+}
+.sn .sn-row[data-tone='cut'] {
+	background: var(--cut-row);
+}
+.sn .sn-row[data-tone='cut']:hover {
+	background: var(--cut-row-hover);
+}
+
+/* Apply limit: same footprint and weight as the other row icon buttons, an
+   outlined orange square that fills solid on hover. */
+.sn .sn-btn.sn-apply-go {
+	background: var(--on-bg);
+	border-color: var(--accent);
+	color: var(--on-ink);
+}
+.sn .sn-btn.sn-apply-go:hover:not(:disabled) {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-ink);
+}
+
+/* Support nudge (GitHub star / Ko-fi): one strip in the chrome tone, floating
+   above the table's bottom edge. Message left, actions right, primary last. */
+.sn-nudge {
+	position: fixed;
+	left: 50%;
+	bottom: 20px;
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	width: min(46rem, calc(100vw - 48px));
+	padding: 12px 12px 12px 16px;
+	translate: -50% 0;
+	border: 1px solid var(--chrome-line, var(--line-strong));
+	border-radius: 7px;
+	background: var(--chrome, var(--bg));
+	color: var(--ink);
+	box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.28), 0 2px 6px -2px rgb(0 0 0 / 0.12);
+	animation: sn-nudge-in 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark .sn-nudge {
+	border-color: var(--line-strong);
+	box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.7), 0 2px 6px -2px rgb(0 0 0 / 0.4);
+}
+@keyframes sn-nudge-in {
+	from {
+		opacity: 0;
+		translate: -50% 10px;
+	}
+}
+.sn-nudge-icon {
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	width: 34px;
+	height: 34px;
+	border-radius: 5px;
+	background: var(--bg);
+	border: 1px solid var(--chrome-line, var(--line));
+	color: var(--ink);
+}
+.sn-nudge-icon svg {
+	width: 17px;
+	height: 17px;
+}
+.sn-nudge-icon img {
+	width: 19px;
+	height: 19px;
+	object-fit: contain;
+}
+.sn-nudge-text {
+	flex: 1;
+	min-width: 0;
+}
+.sn-nudge-text p {
+	margin: 0;
+}
+.sn-nudge-title {
+	font-size: 13.5px;
+	font-weight: 500;
+}
+.sn-nudge-body {
+	margin-top: 1px !important;
+	font-size: 12.5px;
+	color: var(--ink-2);
+	text-wrap: pretty;
+}
+.sn-nudge-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+.sn-nudge .sn-btn {
+	height: 30px;
+	padding: 0 12px;
+	font-size: 12.5px;
+	text-transform: lowercase;
+}
+.sn .sn-nudge .sn-nudge-quiet {
+	border-color: transparent;
+	background: none;
+	color: var(--ink-2);
+}
+.sn .sn-nudge .sn-nudge-quiet:hover {
+	background: none;
+	border-color: transparent;
+	color: var(--ink);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+	.sn-nudge {
+		flex-wrap: wrap;
+	}
+	.sn-nudge-actions {
+		width: 100%;
+		justify-content: flex-end;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sn-nudge {
+		animation: none;
+	}
+}
+
+/* On the chrome-toned strip the secondary button sits on the ground colour, so
+   its hover (a deeper fill) reads clearly against both. */
+.sn .sn-nudge .sn-btn:not(.sn-btn-primary):not(.sn-nudge-quiet) {
+	background: var(--bg);
+}
+.sn .sn-nudge .sn-btn:not(.sn-btn-primary):not(.sn-nudge-quiet):hover {
+	background: var(--btn-hover);
+	border-color: var(--btn-hover-line);
+}
+
+/* Title-bar links (GitHub, Ko-fi): icon only at rest; on hover or keyboard
+   focus the label slides out beside the icon instead of a tooltip. The label
+   is hidden from assistive tech; the button's aria-label carries the name. */
+.sn-tb-link {
+	display: inline-flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 6px;
+	border-radius: var(--radius);
+	color: var(--chrome-ink, var(--ink));
+	font-size: 12px;
+	font-weight: 500;
+	transition: background-color 160ms;
+}
+.sn-tb-link svg {
+	width: 15px;
+	height: 15px;
+}
+.sn-tb-link .sn-kofi {
+	width: 17px;
+	height: 17px;
+}
+.sn-tb-label {
+	display: grid;
+	grid-template-columns: 0fr;
+	transition:
+		grid-template-columns 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		margin-left 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sn-tb-label > span {
+	overflow: hidden;
+	white-space: nowrap;
+	opacity: 0;
+	transition: opacity 160ms;
+}
+.sn-tb-link:hover,
+.sn-tb-link:focus-visible {
+	background: var(--chrome-hover, var(--hover));
+}
+.sn-tb-link:hover .sn-tb-label,
+.sn-tb-link:focus-visible .sn-tb-label {
+	grid-template-columns: 1fr;
+	margin-left: 7px;
+}
+.sn-tb-link:hover .sn-tb-label > span,
+.sn-tb-link:focus-visible .sn-tb-label > span {
+	opacity: 1;
+	transition-delay: 60ms;
+}
+@media (prefers-reduced-motion: reduce) {
+	.sn-tb-label,
+	.sn-tb-label > span {
+		transition: none;
+	}
 }
