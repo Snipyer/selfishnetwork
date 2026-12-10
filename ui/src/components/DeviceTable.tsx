@@ -1,30 +1,13 @@
 import { useEffect, useState } from 'react'
-import {
-	BanIcon,
-	CheckIcon,
-	ChevronDownIcon,
-	ChevronUpIcon,
-	ChevronsUpDownIcon,
-	EyeIcon,
-	EyeOffIcon,
-	PencilIcon,
-	RotateCcwIcon,
-	WifiOffIcon,
-} from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, PencilIcon, WifiOffIcon, XIcon } from 'lucide-react'
 import type { Command, Device } from '../lib/protocol'
 import type { Stats } from '../lib/useCore'
 import { fmtByteRate, fmtBytes } from '../lib/format'
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './ui/table'
-import { Badge } from './ui/badge'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from './ui/empty'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
-import { Sparkline } from './Sparkline'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+import { Meter } from './Meter'
 
 type Role = 'self' | 'gateway' | 'host'
 type SortKey = 'ip' | 'name' | 'down' | 'up' | 'traffic' | 'state'
-type SortDir = 'asc' | 'desc'
 
 interface Props {
 	devices: Device[]
@@ -35,17 +18,22 @@ interface Props {
 	send: (cmd: Command) => void
 }
 
+const STATE_RANK: Record<Role, number> = { self: 0, gateway: 1, host: 2 }
+
 function roleOf(d: Device, selfIp?: string, gatewayIp?: string): Role {
 	return d.ip === selfIp ? 'self' : d.ip === gatewayIp ? 'gateway' : 'host'
 }
 
-const STATE_RANK: Record<Role, number> = { self: 0, gateway: 1, host: 2 }
+function nameOf(d: Device) {
+	return d.nickname || d.hostname || d.vendor || ''
+}
 
 /** Value a device sorts by for the given column; ties fall back to IP. */
-function sortValue(d: Device, key: SortKey, stats?: Stats, role: Role = 'host'): number | string {
+function sortValue(d: Device, key: SortKey, stats: Stats | undefined, role: Role): number | string {
 	switch (key) {
 		case 'name':
-			return (d.nickname || d.hostname || d.vendor || '').toLowerCase()
+			// Unnamed devices sort after named ones.
+			return nameOf(d).toLowerCase() || '￿'
 		case 'down':
 			return stats?.down_bps ?? 0
 		case 'up':
@@ -63,16 +51,25 @@ function sortValue(d: Device, key: SortKey, stats?: Stats, role: Role = 'host'):
 
 export function DeviceTable({ devices, stats, history, selfIp, gatewayIp, send }: Props) {
 	const [sortKey, setSortKey] = useState<SortKey>('ip')
-	const [sortDir, setSortDir] = useState<SortDir>('asc')
+	const [asc, setAsc] = useState(true)
 
-	const toggleSort = (key: SortKey) => {
-		if (key === sortKey) {
-			setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-		} else {
+	const onSort = (key: SortKey) => {
+		if (key === sortKey) setAsc((a) => !a)
+		else {
 			setSortKey(key)
 			// Bandwidth columns are most useful busiest-first.
-			setSortDir(key === 'down' || key === 'up' || key === 'traffic' ? 'desc' : 'asc')
+			setAsc(!(key === 'down' || key === 'up' || key === 'traffic'))
 		}
+	}
+
+	if (devices.length === 0) {
+		return (
+			<div className="sn-empty">
+				<WifiOffIcon aria-hidden />
+				<p className="sn-empty-title">No devices yet</p>
+				<p className="sn-empty-body">Scan the network to find everything connected to it.</p>
+			</div>
+		)
 	}
 
 	const sorted = [...devices].sort((a, b) => {
@@ -80,70 +77,62 @@ export function DeviceTable({ devices, stats, history, selfIp, gatewayIp, send }
 		const bv = sortValue(b, sortKey, stats[b.ip], roleOf(b, selfIp, gatewayIp))
 		let cmp = typeof av === 'string' ? av.localeCompare(bv as string) : (av as number) - (bv as number)
 		if (cmp === 0) cmp = ipNum(a.ip) - ipNum(b.ip)
-		return sortDir === 'asc' ? cmp : -cmp
+		return asc ? cmp : -cmp
 	})
-	const hosts = sorted.filter((d) => d.ip !== selfIp && d.ip !== gatewayIp)
-	const anyIntercepted = hosts.some((d) => d.intercepted)
 
-	if (sorted.length === 0) {
-		return (
-			<Empty className="border border-dashed border-border">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<WifiOffIcon />
-					</EmptyMedia>
-					<EmptyTitle>No devices yet</EmptyTitle>
-					<EmptyDescription>
-						Hit <strong>Scan</strong> to sweep the subnet.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
-		)
-	}
+	const hosts = devices.filter((d) => roleOf(d, selfIp, gatewayIp) === 'host')
+	const anyIntercepted = hosts.some((d) => d.intercepted)
+	const allIntercepted = anyIntercepted && hosts.every((d) => d.intercepted)
+
+	const Sort = ({ k, label, right }: { k: SortKey; label: string; right?: boolean }) => (
+		<th className={right ? 'num' : undefined} aria-sort={sortKey === k ? (asc ? 'ascending' : 'descending') : 'none'}>
+			<button type="button" className="sn-sort" data-active={sortKey === k || undefined} onClick={() => onSort(k)}>
+				<span>{label}</span>
+				{sortKey === k && (asc ? <ChevronUpIcon /> : <ChevronDownIcon />)}
+			</button>
+		</th>
+	)
 
 	return (
-		<Table className="table-fixed">
+		<table className="sn-table">
 			<colgroup>
-				<col className="w-10" />
-				<col className="w-32" />
-				<col className="w-44" />
-				<col className="w-24" />
-				<col className="w-24" />
-				<col className="w-28" />
-				<col className="w-28" />
-				<col />
+				<col className="c-toggle" />
+				<col className="c-ip" />
+				<col className="c-device" />
+				<col className="c-rate" />
+				<col className="c-rate" />
+				<col className="c-graph" />
+				<col className="c-state" />
+				<col className="c-ctl" />
 			</colgroup>
-			<TableHeader>
-				<TableRow>
-					<TableHead className="px-1">
+			<thead>
+				<tr>
+					<th>
 						{hosts.length > 0 && (
-							<TooltipProvider>
-								<Tooltip>
-									<TooltipTrigger>
-										<Button size="icon-xs"
-											variant="ghost"
-											onClick={() => send({ cmd: anyIntercepted ? 'release_all' : 'intercept_all' })}
-										>
-											{anyIntercepted ? <EyeOffIcon /> : <EyeIcon />}
-										</Button>
-									</TooltipTrigger>
-									<TooltipContent>
-										{anyIntercepted ? 'Release all' : 'Intercept all'}
-									</TooltipContent>
-								</Tooltip>
-							</TooltipProvider>
+							<Tooltip>
+								<TooltipTrigger
+									role="switch"
+									aria-checked={allIntercepted ? true : anyIntercepted ? 'mixed' : false}
+									aria-label={anyIntercepted ? 'Release all devices' : 'Intercept all devices'}
+									className="sn-switch"
+									onClick={() => send({ cmd: anyIntercepted ? 'release_all' : 'intercept_all' })}
+								>
+									<span />
+								</TooltipTrigger>
+								<TooltipContent>{anyIntercepted ? 'Release all' : 'Intercept all'}</TooltipContent>
+							</Tooltip>
 						)}
-					</TableHead>
-					<SortHeader label="Device" sortKey="ip" active={sortKey} dir={sortDir} onSort={toggleSort} />
-					<SortHeader label="MAC" sortKey="name" active={sortKey} dir={sortDir} onSort={toggleSort} />
-					<SortHeader label="Down" sortKey="down" active={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
-					<SortHeader label="Up" sortKey="up" active={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
-					<SortHeader label="Traffic" sortKey="traffic" active={sortKey} dir={sortDir} onSort={toggleSort} />
-					<SortHeader label="State" sortKey="state" active={sortKey} dir={sortDir} onSort={toggleSort} />
-					<TableHead>Controls</TableHead>
-				</TableRow>
-			</TableHeader>
-			<TableBody>
+					</th>
+					<Sort k="ip" label="Device" />
+					<Sort k="name" label="MAC" />
+					<Sort k="down" label="Down" right />
+					<Sort k="up" label="Up" right />
+					<Sort k="traffic" label="Traffic" />
+					<Sort k="state" label="Status" />
+					<th>Controls</th>
+				</tr>
+			</thead>
+			<tbody>
 				{sorted.map((d) => (
 					<DeviceRow
 						key={d.ip}
@@ -154,40 +143,8 @@ export function DeviceTable({ devices, stats, history, selfIp, gatewayIp, send }
 						send={send}
 					/>
 				))}
-			</TableBody>
-		</Table>
-	)
-}
-
-function SortHeader({
-	label,
-	sortKey,
-	active,
-	dir,
-	onSort,
-	align = 'left',
-}: {
-	label: string
-	sortKey: SortKey
-	active: SortKey
-	dir: SortDir
-	onSort: (key: SortKey) => void
-	align?: 'left' | 'right'
-}) {
-	const isActive = active === sortKey
-	const Icon = !isActive ? ChevronsUpDownIcon : dir === 'asc' ? ChevronUpIcon : ChevronDownIcon
-	return (
-		<TableHead className={align === 'right' ? 'text-right' : undefined}>
-			<button
-				type="button"
-				onClick={() => onSort(sortKey)}
-				className={`group/sort inline-flex cursor-pointer select-none items-center gap-1 outline-none hover:text-foreground focus-visible:text-foreground ${align === 'right' ? 'flex-row-reverse' : ''
-					}`}
-			>
-				{label}
-				<Icon className={`size-3 ${isActive ? 'text-foreground' : 'text-muted-foreground/50'}`} />
-			</button>
-		</TableHead>
+			</tbody>
+		</table>
 	)
 }
 
@@ -204,233 +161,220 @@ function DeviceRow({
 	role: Role
 	send: (cmd: Command) => void
 }) {
-	const [down, setDown] = useState<string>(d.throttle?.down_kbps?.toString() ?? '')
-	const [up, setUp] = useState<string>(d.throttle?.up_kbps?.toString() ?? '')
-	const controllable = role === 'host'
-	const [editingNick, setEditingNick] = useState(false)
-	const [nickValue, setNickValue] = useState(d.nickname ?? '')
-
-	useEffect(() => {
-		setDown(d.throttle?.down_kbps?.toString() ?? '')
-		setUp(d.throttle?.up_kbps?.toString() ?? '')
-	}, [d.throttle?.down_kbps, d.throttle?.up_kbps])
-
-	useEffect(() => {
-		setNickValue(d.nickname ?? '')
-	}, [d.nickname])
-
-	const downTrim = down.trim()
-	const upTrim = up.trim()
+	const host = role === 'host'
 	const origDown = d.throttle?.down_kbps?.toString() ?? ''
 	const origUp = d.throttle?.up_kbps?.toString() ?? ''
-	const throttleDirty = downTrim !== origDown || upTrim !== origUp
+	const [down, setDown] = useState(origDown)
+	const [up, setUp] = useState(origUp)
+	const [editing, setEditing] = useState(false)
+	const [nick, setNick] = useState(d.nickname ?? '')
 
-	const applyThrottle = () => {
+	useEffect(() => {
+		setDown(origDown)
+		setUp(origUp)
+	}, [origDown, origUp])
+
+	useEffect(() => {
+		setNick(d.nickname ?? '')
+	}, [d.nickname])
+
+	const dirty = down.trim() !== origDown || up.trim() !== origUp
+	const limited = d.throttle?.down_kbps != null || d.throttle?.up_kbps != null
+	const name = nameOf(d)
+	const tone = !host ? 'role' : d.cut ? 'cut' : limited ? 'limited' : d.intercepted ? 'on' : 'off'
+	const status = {
+		role: role === 'self' ? 'This machine' : 'Gateway',
+		cut: 'Cut off',
+		limited: 'Limited',
+		on: 'Intercepted',
+		off: 'Not intercepted',
+	}[tone]
+
+	const apply = () =>
 		send({
 			cmd: 'throttle',
 			ip: d.ip,
-			down_kbps: downTrim === '' ? null : Math.max(0, Number(downTrim)),
-			up_kbps: upTrim === '' ? null : Math.max(0, Number(upTrim)),
+			down_kbps: down.trim() === '' ? null : Math.max(0, Number(down)),
+			up_kbps: up.trim() === '' ? null : Math.max(0, Number(up)),
 		})
+
+	const saveNick = () => {
+		const trimmed = nick.trim()
+		if (trimmed !== (d.nickname ?? '')) send({ cmd: 'set_nickname', mac: d.mac, nickname: trimmed === '' ? null : trimmed })
+		setEditing(false)
 	}
 
-	const isLimited = d.throttle?.down_kbps != null || d.throttle?.up_kbps != null
-
-	const submitNick = () => {
-		const trimmed = nickValue.trim()
-		send({ cmd: 'set_nickname', mac: d.mac, nickname: trimmed === '' ? null : trimmed })
-		setEditingNick(false)
-	}
-
-	const displayName = d.nickname || d.hostname || d.vendor || ''
+	const hasTotals = stats && (stats.down_total > 0 || stats.up_total > 0)
 
 	return (
-		<TableRow
-			className={`group ${d.cut ? 'bg-destructive/5 hover:bg-destructive/10' : d.intercepted ? 'bg-primary/5 hover:bg-primary/10' : ''}`}
-		>
-			<TableCell className="px-1 py-2">
-				{controllable ? (
-					<TooltipProvider>
-						<Tooltip>
-							<TooltipTrigger>
-								<Button size="icon-xs"
-									variant="ghost"
-									onClick={() => send(d.intercepted ? { cmd: 'release', ip: d.ip } : { cmd: 'intercept', ip: d.ip })}
-								>
-									{d.intercepted ? <EyeOffIcon /> : <EyeIcon />}
-								</Button>
-							</TooltipTrigger>
-							<TooltipContent>
-								{d.intercepted ? 'Release' : 'Intercept'}
-							</TooltipContent>
-						</Tooltip>
-					</TooltipProvider>
-				) : null}
-			</TableCell>
-			<TableCell className="overflow-hidden py-3">
-				<div className="min-w-0">
-					<div className="mono truncate font-medium">{d.ip}</div>
-				</div>
-			</TableCell>
-			<TableCell className="mono text-xs">
-				{editingNick ? (
-					<div className="flex items-center gap-1">
-						<Input
-							className="h-6 px-1 text-xs"
-							value={nickValue}
-							autoFocus
-							onChange={(e) => setNickValue(e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === 'Enter') submitNick()
-								if (e.key === 'Escape') {
-									setNickValue(d.nickname ?? '')
-									setEditingNick(false)
-								}
-							}}
-						/>
-						<TooltipProvider>
-							<Tooltip>
-								<TooltipTrigger>
-									<Button size="icon-xs" variant="ghost" onClick={submitNick}>
-										<CheckIcon />
-									</Button>
-								</TooltipTrigger>
-								<TooltipContent>Save nickname</TooltipContent>
-							</Tooltip>
-						</TooltipProvider>
-					</div>
-				) : (
-					<div className="flex items-center gap-1">
-						<div className="min-w-0">
-							<div className="truncate">{d.mac}</div>
-							{displayName && <div className="truncate text-xs text-muted-foreground">{displayName}</div>}
-						</div>
-						{controllable && (
-							<TooltipProvider>
-								<Tooltip>
-									<TooltipTrigger>
-										<Button size="icon-xs"
-											variant="ghost"
-											className="opacity-0 group-hover:opacity-100"
-											onClick={() => setEditingNick(true)}
-										>
-											<PencilIcon />
-										</Button>
-									</TooltipTrigger>
-									<TooltipContent>Edit nickname</TooltipContent>
-								</Tooltip>
-							</TooltipProvider>
-						)}
-					</div>
+		<tr className="sn-row" data-tone={tone}>
+			<td>
+				{host && (
+					<Tooltip>
+						<TooltipTrigger
+							role="switch"
+							aria-checked={d.intercepted}
+							aria-label={`Intercept ${name || d.ip}`}
+							className="sn-switch"
+							onClick={() => send(d.intercepted ? { cmd: 'release', ip: d.ip } : { cmd: 'intercept', ip: d.ip })}
+						>
+							<span />
+						</TooltipTrigger>
+						<TooltipContent>{d.intercepted ? 'Release' : 'Intercept'}</TooltipContent>
+					</Tooltip>
 				)}
-			</TableCell>
-			<TableCell className="mono text-right text-xs tabular-nums">{stats ? fmtByteRate(stats.down_bps) : '—'}</TableCell>
-			<TableCell className="mono text-right text-xs tabular-nums">{stats ? fmtByteRate(stats.up_bps) : '—'}</TableCell>
-			<TableCell className="py-2">
-				{role === 'gateway' ? null : stats && (stats.down_total > 0 || stats.up_total > 0) ? (
+			</td>
+			<td>
+				<span className="sn-ip">{d.ip}</span>
+			</td>
+			<td>
+				<div className="sn-device">
+					<div className="sn-device-text">
+						{editing ? (
+							<input
+								className="sn-input sn-nick"
+								value={nick}
+								autoFocus
+								aria-label="Nickname"
+								placeholder={d.hostname || d.vendor || 'Nickname'}
+								onChange={(e) => setNick(e.target.value)}
+								onBlur={saveNick}
+								onKeyDown={(e) => {
+									if (e.key === 'Enter') saveNick()
+									if (e.key === 'Escape') {
+										setNick(d.nickname ?? '')
+										setEditing(false)
+									}
+								}}
+							/>
+						) : (
+							<div className="sn-name">
+								<span className={name ? undefined : 'sn-unnamed'}>{name || 'Unknown device'}</span>
+								{host && (
+									<Tooltip>
+										<TooltipTrigger className="sn-edit" aria-label="Rename" onClick={() => setEditing(true)}>
+											<PencilIcon />
+										</TooltipTrigger>
+										<TooltipContent>Rename</TooltipContent>
+									</Tooltip>
+								)}
+							</div>
+						)}
+						<div className="sn-addr">{d.mac}</div>
+					</div>
+				</div>
+			</td>
+			<td className="num">
+				<span className="sn-rate">{stats ? fmtByteRate(stats.down_bps) : '—'}</span>
+			</td>
+			<td className="num">
+				<span className="sn-rate">{stats ? fmtByteRate(stats.up_bps) : '—'}</span>
+			</td>
+			<td>
+				{role === 'gateway' ? null : hasTotals ? (
 					<Tooltip disableHoverablePopup>
-						<TooltipTrigger render={<span className="inline-flex cursor-default" />}>
-							<Sparkline values={history ?? []} />
+						<TooltipTrigger render={<span className="sn-graph" />}>
+							<Meter values={history ?? []} />
 						</TooltipTrigger>
 						<TooltipContent>
 							<span className="grid grid-cols-[auto_auto] items-baseline gap-x-4 gap-y-0.5">
-								<span className="col-span-2 mb-2 text-muted-foreground">Since intercepted</span>
-								<span>↓ Downloaded</span>
+								<span className="col-span-2 mb-1.5 text-muted-foreground">since intercepted</span>
+								<span>downloaded</span>
 								<span className="mono justify-self-end tabular-nums">{fmtBytes(stats.down_total)}</span>
-								<span>↑ Uploaded</span>
+								<span>uploaded</span>
 								<span className="mono justify-self-end tabular-nums">{fmtBytes(stats.up_total)}</span>
 							</span>
 						</TooltipContent>
 					</Tooltip>
 				) : (
-					<Sparkline values={history ?? []} />
+					<span className="sn-graph">
+						<Meter values={history ?? []} />
+					</span>
 				)}
-			</TableCell>
-			<TableCell>
-				{role === 'self' && <Badge variant="secondary">this machine</Badge>}
-				{role === 'gateway' && <Badge variant="default">gateway</Badge>}
-				{role === 'host' && d.cut && <Badge variant="destructive">cut</Badge>}
-				{role === 'host' && !d.cut && d.intercepted && <Badge variant="outline">intercepted</Badge>}
-				{role === 'host' && !d.intercepted && <span className="text-xs text-muted-foreground">idle</span>}
-			</TableCell>
-			<TableCell>
-				{controllable ? (
-					<TooltipProvider>
-						<div className="flex items-center gap-1">
+			</td>
+			<td>
+				<span className="sn-chip" data-tone={tone}>
+					{tone === 'cut' && <BanIcon aria-hidden />}
+					{status}
+				</span>
+			</td>
+			<td>
+				{host ? (
+					<div className="sn-ctl" data-disabled={!d.intercepted || undefined}>
+						<button
+							type="button"
+							className="sn-btn sn-cut"
+							data-on={d.cut || undefined}
+							disabled={!d.intercepted}
+							title={d.intercepted ? undefined : 'Intercept this device first'}
+							onClick={() => send({ cmd: 'cut', ip: d.ip, enabled: !d.cut })}
+						>
+							{d.cut ? 'Restore' : 'Cut'}
+						</button>
+						<label className="sn-limit">
+							<ArrowDownIcon aria-hidden />
+							<input
+								className="sn-input"
+								inputMode="numeric"
+								aria-label="Download limit in kbps"
+								placeholder="—"
+								value={down}
+								disabled={!d.intercepted}
+								onChange={(e) => setDown(e.target.value.replace(/[^\d]/g, ''))}
+								onKeyDown={(e) => e.key === 'Enter' && dirty && apply()}
+							/>
+						</label>
+						<label className="sn-limit">
+							<ArrowUpIcon aria-hidden />
+							<input
+								className="sn-input"
+								inputMode="numeric"
+								aria-label="Upload limit in kbps"
+								placeholder="—"
+								value={up}
+								disabled={!d.intercepted}
+								onChange={(e) => setUp(e.target.value.replace(/[^\d]/g, ''))}
+								onKeyDown={(e) => e.key === 'Enter' && dirty && apply()}
+							/>
+						</label>
+						<span className="sn-unit">kbps</span>
+						{dirty ? (
 							<Tooltip>
-								<TooltipTrigger>
-									<Button size="icon-xs"
-										variant={d.cut ? 'destructive' : 'ghost'}
-										disabled={!d.intercepted}
-										onClick={() => send({ cmd: 'cut', ip: d.ip, enabled: !d.cut })}
-									>
-										<BanIcon />
-									</Button>
+								<TooltipTrigger
+									aria-label="Apply limit"
+									className="sn-btn sn-btn-primary sn-apply"
+									disabled={!d.intercepted}
+									onClick={apply}
+								>
+									<CheckIcon />
 								</TooltipTrigger>
-								<TooltipContent>{d.cut ? 'Uncut' : 'Cut'}</TooltipContent>
+								<TooltipContent>Apply limit</TooltipContent>
 							</Tooltip>
-							<div className="flex items-center gap-1">
-								<Input
-									className="h-6 w-16 px-1 text-xs"
-									type="number"
-									min={0}
-									placeholder="↓ kbps"
-									value={down}
-									disabled={!d.intercepted}
-									onChange={(e) => setDown(e.target.value)}
-								/>
-								<Input
-									className="h-6 w-16 px-1 text-xs"
-									type="number"
-									min={0}
-									placeholder="↑ kbps"
-									value={up}
-									disabled={!d.intercepted}
-									onChange={(e) => setUp(e.target.value)}
-								/>
-							</div>
-							{isLimited && !throttleDirty && (
-								<Tooltip>
-									<TooltipTrigger>
-										<Button size="icon-xs"
-											variant="ghost"
-											disabled={!d.intercepted}
-											onClick={() => {
-												setDown('')
-												setUp('')
-												send({
-													cmd: 'throttle',
-													ip: d.ip,
-													down_kbps: null,
-													up_kbps: null,
-												})
-											}}
-										>
-											<RotateCcwIcon />
-										</Button>
-									</TooltipTrigger>
-									<TooltipContent>Unlimit</TooltipContent>
-								</Tooltip>
-							)}
+						) : limited ? (
 							<Tooltip>
-								<TooltipTrigger>
-									<Button size="icon-xs"
-										variant={throttleDirty ? 'default' : 'ghost'}
-										disabled={!d.intercepted || !throttleDirty}
-										onClick={applyThrottle}
-									>
-										<CheckIcon />
-									</Button>
+								<TooltipTrigger
+									aria-label="Remove limit"
+									className="sn-btn sn-ghost sn-apply"
+									disabled={!d.intercepted}
+									onClick={() => {
+										setDown('')
+										setUp('')
+										send({ cmd: 'throttle', ip: d.ip, down_kbps: null, up_kbps: null })
+									}}
+								>
+									<XIcon />
 								</TooltipTrigger>
-								<TooltipContent>{throttleDirty ? 'Apply throttle' : isLimited ? 'Limited' : 'Apply throttle'}</TooltipContent>
+								<TooltipContent>Remove limit</TooltipContent>
 							</Tooltip>
-						</div>
-					</TooltipProvider>
+						) : (
+							<span className="sn-apply" />
+						)}
+					</div>
 				) : (
-					<span className="text-xs text-muted-foreground">—</span>
+					<span className="sn-none">—</span>
 				)}
-			</TableCell>
-		</TableRow>
+			</td>
+		</tr>
 	)
 }
 

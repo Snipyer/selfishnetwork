@@ -7,7 +7,7 @@ function Toaster(props: ToasterProps) {
 			toastOptions={{
 				classNames: {
 					toast:
-						'group toast !rounded-none !border-border !bg-popover !text-popover-foreground !shadow-lg',
+						'group toast !rounded-md !border-border !bg-popover !text-popover-foreground !shadow-lg',
 					description: '!text-muted-foreground',
 				},
 			}}

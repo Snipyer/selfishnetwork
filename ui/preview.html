@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SelfishNetwork · dev preview</title>
+    <script>
+      // Dev-only: render the real app in a plain browser. ?theme=light|dark
+      var t = new URLSearchParams(location.search).get('theme')
+      if (t) localStorage.setItem('selfishnet-theme', t)
+      var stored = localStorage.getItem('selfishnet-theme')
+      document.documentElement.classList.toggle('dark', stored !== 'light')
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/preview/main.tsx"></script>
+  </body>
+</html>
