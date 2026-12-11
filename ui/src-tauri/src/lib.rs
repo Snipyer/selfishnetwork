@@ -313,6 +313,19 @@ fn strip_window_border(app: &tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Remember the window's size, position and maximized state between
+        // launches. Visibility and decorations are left out on purpose: the
+        // window is always undecorated, and restoring a "hidden" state could
+        // start the app with no visible window.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .manage(CoreProcess::default())
         .setup(|app| {
             #[cfg(windows)]
