@@ -1,101 +1,55 @@
 # Windows port
 
-SelfishNetwork runs on Windows. This doc tracks how the port is built and its
-one notable runtime limitation.
+SelfishNetwork runs on Windows with the same features as Linux: device
+discovery, cut, throttle and live bandwidth stats. This doc covers how the
+Windows side differs from Linux under the hood.
 
-**Build pipeline: done.** Every OS-coupled piece of the core lives behind one
-module (`core/src/platform/`), the core cross-compiles and links to a real
-`selfishnet-core.exe`, and `npm run dist:windows` produces an NSIS `.exe`
-installer from Linux (see the README "Build (Windows)" section). The installer
-bundles the core daemon and installs cleanly.
+## Layout
 
-**Runtime: working on wired Ethernet.** The Windows backend
-(`core/src/platform/windows.rs`) is implemented — discovery, cut, throttle and
-restore work on wired adapters. The one caveat is Wi-Fi (see below).
+Everything OS-specific in the core lives in `core/src/platform/`:
 
-## Known limitation: Wi-Fi adapters
+- `mod.rs` — the contract both backends satisfy.
+- `linux.rs` — the Linux backend.
+- `windows.rs` — the Windows backend (IP Helper API).
 
-Device control only works reliably over a **wired Ethernet** connection on
-Windows. Most Wi-Fi adapters, when associated to an access point in managed
-(infrastructure) mode, will not transmit layer-2 frames whose source MAC isn't
-the adapter's own — the 802.11 stack and driver silently rewrite or drop them.
-ARP-spoof MITM depends on sending frames with a spoofed source MAC, so on those
-adapters the spoof never reaches the targets and cut/throttle has no effect.
+The rest is shared: packet capture and injection run on `pnet` (via Npcap on
+Windows), and the data plane (`engine.rs`), discovery sweeps (`net/scan.rs`),
+subnet math, the WebSocket protocol and the Tauri UI are OS-agnostic.
 
-This is a platform/driver constraint (Npcap exposes the same limits as the
-underlying 802.11 stack), not something the app can work around in software.
-Linux is largely unaffected because its drivers permit raw layer-2 injection on
-Wi-Fi. Run SelfishNetwork on a wired connection on Windows for now.
+## How the Windows backend works
 
-## What's already portable
+- **Default route.** `GetBestRoute` to `0.0.0.0` gives the gateway and its
+  interface index, which is mapped to the pnet interface name
+  (`\Device\NPF_{GUID}`). If the index doesn't line up, it falls back to the
+  interface whose subnet contains the gateway.
+- **Discovery.** Hosts are resolved through the OS with `SendARP`, fanned out
+  across a thread pool so a full /24 sweep takes a few seconds. The OS ARP
+  cache (`GetIpNetTable`) seeds the device list.
+- **Forwarding guard.** A no-op. On Linux the core turns off kernel IP
+  forwarding and ICMP redirects for the duration of a session; on Windows those
+  settings live in the registry and need a reboot, and the client defaults
+  (forwarding off) are already what the core needs.
 
-- Packet capture / injection and ARP poisoning run on `pnet`, which supports
-  Windows (via Npcap — see below).
-- The data plane (`engine.rs`), discovery sweeps (`net/scan.rs`), subnet math,
-  the WebSocket protocol and the Tauri UI are all OS-agnostic.
-- The three non-portable surfaces are isolated in `core/src/platform/`:
-  - `linux.rs` — the Linux backend.
-  - `windows.rs` — the Windows backend (IP Helper API + registry/`netsh`).
-  - `mod.rs` — the contract both backends satisfy.
+## Npcap
 
-## What the Windows backend must implement
+Raw layer-2 send and receive needs [Npcap](https://npcap.com/#download)
+installed on the machine, in **WinPcap API-compatible mode**.
+`selfishnet-core.exe` load-time-links `Packet.dll`/`wpcap.dll`, so without it
+the core won't start (`packet.dll was not found`). The installer doesn't bundle
+Npcap yet, so it's a manual install step.
 
-Fill in `core/src/platform/windows.rs`. Each item mirrors a Linux `/proc`
-mechanism.
+## Packaging
 
-### 1. `ForwardingGuard` — stop the OS forwarding and sending ICMP redirects
-Linux writes `net.ipv4.ip_forward` and `.../send_redirects` under `/proc/sys`.
-Windows equivalents:
-- **IP forwarding** — `IPEnableRouter` registry value under
-  `HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters`. The registry route
-  needs a service restart to take effect; prefer a per-interface WFP filter or
-  `netsh interface ipv4 set interface <idx> forwarding=disabled` so it applies
-  live and reverts cleanly.
-- **ICMP redirects** — `EnableICMPRedirect` under the same key.
-Save the prior values and restore them on `restore()`/drop, exactly like Linux.
+The NSIS installer cross-compiles from Linux (`cargo-xwin` + `makensis`) and
+bundles the core daemon; see [DEVELOPMENT.md](DEVELOPMENT.md#build-windows).
+CI builds it in `.github/workflows/build.yml`. The core `.exe` is supplied as a
+resource through `ui/src-tauri/resources.windows.json` (Linux uses
+`resources.linux.json`).
 
-### 2. `default_route` — gateway IP + its interface name
-Use the IP Helper API: `GetIpForwardTable2` / `GetBestRoute2` to find the
-`0.0.0.0/0` route, then map its interface index to the pnet interface name via
-`GetAdaptersAddresses`. (Crate options: `windows`/`windows-sys`, or `ipconfig`.)
+Not done yet:
 
-### 3. `neighbor_table` — the OS ARP cache (discovery seed)
-`GetIpNetTable2` (`MIB_IPNET_TABLE2`), filtered to the interface index and to
-reachable/stale entries. Lowest priority: returning empty only makes discovery
-fall back to active ARP sweeps, which already work.
-
-## Privilege model
-
-Linux uses file capabilities (`cap_net_raw`, `cap_net_admin`,
-`cap_dac_override`) granted by the `.deb` postinstall `setcap`. Windows has no
-equivalent:
-- The core must run **elevated (Administrator)** for raw packet access and
-  forwarding changes. Add a UAC manifest (`requireAdministrator`) to the core
-  binary, and have the Tauri shell launch it elevated (or install it as a
-  Windows service).
-- Raw layer-2 send/receive via pnet requires **Npcap** installed (WinPcap API
-  compatibility mode). The installer must bundle or require it; detect its
-  absence and surface a clear error.
-
-## Packaging — done
-
-- `npm run dist:windows` cross-builds the NSIS `.exe` via `cargo-xwin` +
-  `makensis`. The core `.exe` is supplied as a resource through
-  `ui/src-tauri/resources.windows.json` (the Linux path lives in
-  `resources.linux.json`, since the two differ).
-- Remaining packaging polish (not blocking a build):
-  - Add a UAC manifest (`requireAdministrator`) so the installed app can get
-    raw-socket access, replacing the Linux `setcap` model.
-  - Bundle or prompt for **Npcap** at install time (needed at runtime for
-    capture).
-  - Optionally add `msi` to `--bundles` and a Windows CI runner (none exists
-    yet) so releases build without a local cross-toolchain.
-  - Code-signing is skipped (cross-build can't sign); set
-    `bundle > windows > sign_command` or sign on a Windows host for release.
-
-## Suggested order
-
-1. Implement `default_route` + `neighbor_table` (read-only, easy to verify).
-2. Implement `ForwardingGuard` (live mechanism, save/restore).
-3. Privilege: UAC manifest + Npcap detection; get a dev build capturing packets.
-4. Packaging + CI once it runs end to end.
+- **Code-signing.** Builds are unsigned, so Windows Defender and SmartScreen
+  may flag them (see the README). The fix is an Authenticode certificate (EV
+  ideally) and submitting the binary to Microsoft's
+  [false-positive portal](https://www.microsoft.com/en-us/wdsi/filesubmission).
+- **Bundling Npcap** in the installer.
